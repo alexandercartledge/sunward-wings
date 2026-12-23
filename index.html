@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sunward Wings — Coastal Air Charter</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game-canvas" aria-label="3D flight view"></canvas>
+
+    <!-- ==================== IN-FLIGHT AVIATION HUD ==================== -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-top-left">
+        <div class="status-strip">
+          <span id="hud-cash" class="status-cash">$60</span>
+          <span class="status-sep">|</span>
+          <span id="hud-clock" class="status-clock">07:24</span>
+          <span id="hud-weather" class="status-weather">Clear</span>
+        </div>
+        <div id="hud-radio-pill" class="radio-pill">
+          <span class="radio-wave" aria-hidden="true">♫</span>
+          <span id="hud-radio-name">Chillhop Lofi FM · STANDBY</span>
+          <kbd id="hint-radio" class="ann-key">N</kbd>
+        </div>
+      </div>
+
+      <div class="hud-top">
+        <div class="compass-bar" aria-label="Heading indicator">
+          <div class="compass-pointer"></div>
+          <div id="compass-tape" class="compass-tape"></div>
+          <div id="compass-hdg" class="compass-hdg">090°</div>
+        </div>
+
+        <div id="objective-banner" class="objective-banner">
+          <div class="objective-header">
+            <span id="mission-badge" class="mission-badge">Chapter 1</span>
+            <span id="mission-timer" class="mission-timer">00:00</span>
+          </div>
+          <div id="objective-text" class="objective-text">Depart Harbor Field</div>
+          <div id="objective-sub" class="objective-sub"></div>
+        </div>
+      </div>
+
+      <div class="hud-center" aria-hidden="true">
+        <svg id="horizon-svg" class="horizon-svg" viewBox="-160 -160 320 320">
+          <defs>
+            <clipPath id="horizon-clip">
+              <circle cx="0" cy="0" r="120" />
+            </clipPath>
+          </defs>
+          <g clip-path="url(#horizon-clip)">
+            <g id="pitch-ladder"></g>
+          </g>
+          <path d="M -85 -68 A 108 108 0 0 1 85 -68" fill="none" stroke="rgba(232,244,248,0.35)" stroke-width="1.5" />
+          <polygon id="bank-pointer" points="0,-108 -5,-98 5,-98" fill="#5ce1e6" />
+          <path d="M -32 0 L -10 0 L -5 6 M 32 0 L 10 0 L 5 6" fill="none" stroke="#ffd166" stroke-width="2.4" stroke-linecap="round" />
+          <circle cx="0" cy="0" r="2.5" fill="#ffd166" />
+        </svg>
+
+        <div id="warning-stack" class="warning-stack"></div>
+
+        <div id="landing-toast" class="landing-toast hidden">
+          <div id="landing-grade" class="landing-grade">BUTTER!</div>
+          <div id="landing-detail" class="landing-detail">Harbor Field · -95 fpm</div>
+        </div>
+      </div>
+
+      <div id="radio-comms" class="radio-comms hidden" aria-live="polite">
+        <div class="comms-badge">
+          <span class="comms-dot"></span>
+          <span id="comms-speaker">Marta · Lighthouse Keeper</span>
+        </div>
+        <div id="comms-text" class="comms-text"></div>
+      </div>
+
+      <div id="waypoint-marker" class="waypoint-marker hidden">
+        <div id="waypoint-diamond" class="waypoint-diamond"></div>
+        <div id="waypoint-label" class="waypoint-label">KLHI · 1.8 nm</div>
+      </div>
+
+      <div class="hud-left">
+        <div class="instrument-box">
+          <div class="inst-title">Airspeed</div>
+          <div class="inst-readout">
+            <span id="hud-ias" class="inst-num">0</span>
+            <span class="inst-unit">kts</span>
+          </div>
+          <div id="hud-stall-ref" class="inst-meta">Stall 41 kts</div>
+        </div>
+
+        <div class="throttle-panel">
+          <div class="throttle-track">
+            <div id="throttle-fill" class="throttle-fill"></div>
+          </div>
+          <div class="throttle-meta">
+            <span class="inst-title">Thr</span>
+            <span id="hud-throttle" class="throttle-val">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="instrument-box align-right">
+          <div class="inst-title">Altitude</div>
+          <div class="inst-readout">
+            <span id="hud-alt" class="inst-num">13</span>
+            <span class="inst-unit">ft</span>
+          </div>
+          <div id="hud-agl" class="inst-meta">AGL 0 ft</div>
+        </div>
+
+        <div class="instrument-box align-right">
+          <div class="inst-title">Vert Speed</div>
+          <div class="inst-readout small">
+            <span id="hud-vsi" class="inst-num">0</span>
+            <span class="inst-unit">fpm</span>
+          </div>
+          <div id="hud-trim" class="inst-meta">Trim 0°</div>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hud-bottom-left">
+          <div id="gamepad-hud-pill" class="gamepad-pill disconnected">
+            <span id="gamepad-hud-label">Keyboard Mode</span>
+          </div>
+          <div id="runway-info-pill" class="runway-pill">Nearest: Harbor Field (0.0 nm)</div>
+        </div>
+
+        <div class="annunciator-bar" aria-label="Aircraft systems">
+          <div id="ann-gear" class="ann-pill active-good">
+            <span class="ann-name">Gear</span>
+            <span id="ann-gear-val" class="ann-val">Down</span>
+            <kbd id="hint-gear" class="ann-key">G</kbd>
+          </div>
+          <div id="ann-flaps" class="ann-pill">
+            <span class="ann-name">Flaps</span>
+            <span id="ann-flaps-val" class="ann-val">0°</span>
+            <kbd id="hint-flaps" class="ann-key">F</kbd>
+          </div>
+          <div id="ann-brake" class="ann-pill">
+            <span class="ann-name">Brakes</span>
+            <span id="ann-brake-val" class="ann-val">Off</span>
+            <kbd id="hint-brake" class="ann-key">Space</kbd>
+          </div>
+          <div id="ann-smoke" class="ann-pill">
+            <span class="ann-name">Smoke</span>
+            <span id="ann-smoke-val" class="ann-val">Off</span>
+            <kbd id="hint-smoke" class="ann-key">L</kbd>
+          </div>
+          <div id="ann-cam" class="ann-pill">
+            <span class="ann-name">View</span>
+            <span id="ann-cam-val" class="ann-val">Chase</span>
+            <kbd id="hint-cam" class="ann-key">C</kbd>
+          </div>
+        </div>
+
+        <div class="radar-wrap">
+          <canvas id="radar-canvas" width="160" height="160" aria-label="Topographic radar"></canvas>
+          <div class="radar-caption">Sectional · N↑</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== REAL-GAME TITLE & FLIGHT BINDER MENU ==================== -->
+    <div id="overlay" class="overlay mode-title">
+      <!-- SCREEN 0: UNOBSTRUCTED CLASSIC CONSOLE TITLE SCREEN -->
+      <div id="title-screen" class="title-screen">
+        <div class="title-top">
+          <div class="title-logo-lockup">
+            <div class="airline-wings-mark" aria-hidden="true">
+              <svg viewBox="0 0 120 34" width="96" height="28">
+                <path d="M2 17 L44 12 L60 3 L76 12 L118 17 L76 20 L60 31 L44 20 Z" fill="#f7eed9" stroke="#18232e" stroke-width="2" />
+                <path d="M18 17 L48 14 L60 7 L72 14 L102 17 L72 18 L60 25 L48 18 Z" fill="#cf4238" />
+                <circle cx="60" cy="16" r="4" fill="#f7eed9" />
+              </svg>
+            </div>
+            <h1 class="hero-wordmark">SUNWARD<br />WINGS</h1>
+            <div id="title-pilot-line" class="hero-tagline">Sunward Air Charter · Harbor Field</div>
+          </div>
+
+          <div class="title-corner-tags">
+            <div class="enamel-tag cash">
+              <span class="enamel-k">Charter Funds</span>
+              <span id="title-cash" class="enamel-v">$60</span>
+            </div>
+            <div id="title-plane-tag" class="enamel-tag">
+              <span class="enamel-k">Aircraft</span>
+              <span id="title-plane-name" class="enamel-v">Sunbird 172</span>
+            </div>
+            <div id="title-gp-tag" class="enamel-tag gp-status">No Controller</div>
+          </div>
+        </div>
+
+        <div class="title-bottom">
+          <nav id="title-menu-list" class="title-nav" aria-label="Main Menu">
+            <button class="title-item" data-title-action="continue" type="button">
+              <span class="title-marker" aria-hidden="true">▸</span>
+              <span class="title-item-body">
+                <span id="title-continue-label" class="title-item-label">Start Career</span>
+                <span id="title-continue-sub" class="title-item-sub">Ch. 1 · Morning Mail to the Point</span>
+              </span>
+              <kbd class="title-confirm-key">A</kbd>
+            </button>
+            <button class="title-item" data-title-action="missions" type="button">
+              <span class="title-marker" aria-hidden="true">▸</span>
+              <span class="title-item-body">
+                <span class="title-item-label">Dispatch Board</span>
+                <span id="title-dispatch-sub" class="title-item-sub">10 Charter Contracts · 0 / 10 Cleared</span>
+              </span>
+              <kbd class="title-confirm-key">A</kbd>
+            </button>
+            <button class="title-item" data-title-action="hangar" type="button">
+              <span class="title-marker" aria-hidden="true">▸</span>
+              <span class="title-item-body">
+                <span class="title-item-label">Hangar &amp; Workshop</span>
+                <span class="title-item-sub">7 Aircraft · Engine, Wings &amp; Brakes</span>
+              </span>
+              <kbd class="title-confirm-key">A</kbd>
+            </button>
+            <button class="title-item" data-title-action="freeflight" type="button">
+              <span class="title-marker" aria-hidden="true">▸</span>
+              <span class="title-item-body">
+                <span class="title-item-label">Free Flight</span>
+                <span class="title-item-sub">7 Islands &amp; Runways · Live 24h Sky</span>
+              </span>
+              <kbd class="title-confirm-key">A</kbd>
+            </button>
+            <button class="title-item" data-title-action="controls" type="button">
+              <span class="title-marker" aria-hidden="true">▸</span>
+              <span class="title-item-body">
+                <span class="title-item-label">Controls &amp; Radio</span>
+                <span class="title-item-sub">Gamepad Setup · Live Lo-Fi Radio</span>
+              </span>
+              <kbd class="title-confirm-key">A</kbd>
+            </button>
+          </nav>
+
+          <div class="title-footer-strip">
+            <div id="title-hints" class="console-legend"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-SCREENS SHELL (Pilot's Flight Binder / Workshop / Chart / Avionics) -->
+      <div id="binder-screen" class="binder-screen hidden">
+        <header class="binder-topbar">
+          <div class="binder-left">
+            <button id="btn-back-title" class="enamel-back-btn" type="button">
+              <kbd id="hint-back-btn" class="binder-kbd">B</kbd>
+              <span id="back-btn-label">Title</span>
+            </button>
+            <div class="binder-brand">
+              <span class="binder-title">SUNWARD WINGS</span>
+              <span id="pilot-rank" class="binder-rank">Rookie Charter Pilot</span>
+            </div>
+          </div>
+
+          <nav class="binder-tabs" role="tablist" aria-label="Flight binder pages">
+            <kbd id="tab-hint-prev" class="binder-kbd">LB</kbd>
+            <button class="tab-btn active" data-tab="missions" type="button" role="tab" aria-selected="true">
+              Dispatch
+            </button>
+            <button class="tab-btn" data-tab="hangar" type="button" role="tab" aria-selected="false">
+              Hangar
+            </button>
+            <button class="tab-btn" data-tab="freeflight" type="button" role="tab" aria-selected="false">
+              Free Flight
+            </button>
+            <button class="tab-btn" data-tab="controls" type="button" role="tab" aria-selected="false">
+              Controls
+            </button>
+            <kbd id="tab-hint-next" class="binder-kbd">RB</kbd>
+          </nav>
+
+          <div class="binder-right">
+            <div class="enamel-tag cash compact">
+              <span class="enamel-k">Funds</span>
+              <span id="menu-cash" class="enamel-v">$60</span>
+            </div>
+            <div id="gamepad-menu-status" class="enamel-tag gp-status compact">No Controller</div>
+            <button id="btn-mute" class="enamel-audio-btn" type="button">
+              <span id="mute-label">Audio On</span>
+              <kbd id="hint-mute" class="binder-kbd">M</kbd>
+            </button>
+          </div>
+        </header>
+
+        <!-- Pause Strip (shown only when paused mid-flight) -->
+        <div id="pause-banner" class="pause-strip hidden">
+          <div class="pause-left">
+            <span class="pause-stamp">PAUSED</span>
+            <span id="pause-subtitle">Your aircraft is holding steady — resume or visit the Hangar &amp; Dispatch board.</span>
+          </div>
+          <div class="pause-actions">
+            <button id="btn-resume" class="tactile-btn primary" type="button">
+              <span>Resume Flight</span>
+              <kbd class="focus-action-pill">A</kbd>
+            </button>
+            <button id="btn-restart" class="tactile-btn" type="button">
+              <span>Restart Contract</span>
+              <kbd class="focus-action-pill">A</kbd>
+            </button>
+          </div>
+        </div>
+
+        <main class="binder-stage">
+          <!-- TAB 1: DISPATCH CLIPBOARD (Warm Ivory Aeronautical Paper + Folded Sectional Chart!) -->
+          <section id="tab-missions" class="tab-panel active">
+            <div class="clipboard-layout">
+              <div class="paper-board list-board">
+                <div class="board-clip" aria-hidden="true"></div>
+                <div class="paper-head">
+                  <div>
+                    <div class="paper-stamp-label">Sunward Air Charter</div>
+                    <h2 class="paper-title">Flight Dispatch Log</h2>
+                  </div>
+                  <span id="progress-counter" class="ink-stamp">0 / 10</span>
+                </div>
+                <div id="mission-list" class="paper-list" role="listbox" aria-label="Story contracts"></div>
+              </div>
+
+              <aside class="paper-board detail-board" aria-live="polite">
+                <div class="paper-head">
+                  <div>
+                    <div id="brief-meta" class="paper-stamp-label">Chapter 1 · Dawn · Clear</div>
+                    <h2 id="brief-title" class="paper-title">Morning Mail to the Point</h2>
+                  </div>
+                  <div id="brief-reward" class="payout-stamp">$90</div>
+                </div>
+
+                <div class="folded-map-frame">
+                  <canvas id="dispatch-chart" width="480" height="270" aria-label="Topographic archipelago map"></canvas>
+                </div>
+
+                <div class="memo-note">
+                  <div id="brief-client" class="memo-from">Marta · Lighthouse Keeper</div>
+                  <p id="brief-desc" class="memo-body"></p>
+                </div>
+
+                <div id="brief-specs" class="paper-specs"></div>
+
+                <button id="btn-launch-mission" class="tactile-cta" type="button">
+                  <span>Accept Contract &amp; Take Off</span>
+                  <kbd id="hint-launch-mission" class="cta-kbd">A</kbd>
+                </button>
+              </aside>
+            </div>
+          </section>
+
+          <!-- TAB 2: HANGAR WORKSHOP (Brushed Charcoal Workshop Plates + Unobstructed 3D Center Plane!) -->
+          <section id="tab-hangar" class="tab-panel">
+            <div class="hangar-layout">
+              <div id="hangar-fleet-panel" class="workshop-plate col-active">
+                <div class="plate-head">
+                  <span class="plate-title">Aircraft Fleet</span>
+                  <span id="hangar-fleet-hint" class="plate-hint">→ Workshop</span>
+                </div>
+                <div id="plane-list" class="plate-list" role="listbox" aria-label="Aircraft fleet"></div>
+              </div>
+
+              <div class="hangar-center">
+                <div id="hangar-inspect-hint" class="inspect-pill">Right Stick / Drag to inspect aircraft</div>
+                <div class="spec-plaque">
+                  <div class="spec-plaque-top">
+                    <div>
+                      <div id="hangar-plane-role" class="plaque-role">Coastal Bush Trainer</div>
+                      <h2 id="hangar-plane-name" class="plaque-name">Sunbird 172</h2>
+                    </div>
+                    <div id="hangar-plane-badge" class="plaque-badge">Equipped</div>
+                  </div>
+                  <p id="hangar-plane-desc" class="plaque-desc"></p>
+                  <div id="hangar-plane-stats" class="gauge-grid"></div>
+                </div>
+              </div>
+
+              <div id="hangar-upgrades-panel" class="workshop-plate col-inactive">
+                <div class="plate-head">
+                  <span class="plate-title">Workshop Upgrades</span>
+                  <span id="hangar-upgrades-hint" class="plate-hint">← Fleet</span>
+                </div>
+                <div id="upgrade-list" class="plate-list"></div>
+                <div id="hangar-toast" class="hangar-toast"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: FREE FLIGHT (Warm Ivory Departure Log + Big Sectional Chart) -->
+          <section id="tab-freeflight" class="tab-panel">
+            <div class="clipboard-layout">
+              <div class="paper-board list-board">
+                <div class="board-clip" aria-hidden="true"></div>
+                <div class="paper-head">
+                  <div>
+                    <div class="paper-stamp-label">Open Skies</div>
+                    <h2 class="paper-title">Departure Strips</h2>
+                  </div>
+                  <span class="ink-stamp blue">7 Islands</span>
+                </div>
+                <div id="runway-grid" class="paper-list" role="listbox" aria-label="Free flight spawns"></div>
+              </div>
+
+              <aside class="paper-board detail-board">
+                <div class="paper-head">
+                  <div>
+                    <div id="ff-meta" class="paper-stamp-label">KHBF · RWY 09 / 27</div>
+                    <h2 id="ff-title" class="paper-title">Harbor Field</h2>
+                  </div>
+                  <div class="payout-stamp blue">FREE FLIGHT</div>
+                </div>
+
+                <div class="folded-map-frame">
+                  <canvas id="freeflight-chart" width="480" height="270" aria-label="Free flight island chart"></canvas>
+                </div>
+
+                <p id="ff-desc" class="memo-body standalone"></p>
+
+                <div id="ff-specs" class="paper-specs"></div>
+
+                <button id="btn-launch-freeflight" class="tactile-cta" type="button">
+                  <span>Depart From Strip</span>
+                  <kbd id="hint-launch-ff" class="cta-kbd">A</kbd>
+                </button>
+              </aside>
+            </div>
+          </section>
+
+          <!-- TAB 4: CONTROLS & RADIO AVIONICS PLATE -->
+          <section id="tab-controls" class="tab-panel">
+            <div class="avionics-layout">
+              <div class="workshop-plate">
+                <div class="plate-head">
+                  <span class="plate-title">Avionics, Radio &amp; Gamepad</span>
+                  <span class="plate-hint">← / → Adjust</span>
+                </div>
+                <div id="settings-list" class="plate-list"></div>
+
+                <div class="gp-monitor">
+                  <div class="gp-monitor-title">Live Controller Diagnostics</div>
+                  <div class="gp-sticks">
+                    <div class="stick-box">
+                      <div class="stick-pad"><div id="viz-ls" class="stick-dot"></div></div>
+                      <span>Left Stick</span>
+                    </div>
+                    <div class="stick-box">
+                      <div class="stick-pad"><div id="viz-rs" class="stick-dot"></div></div>
+                      <span>Right Stick</span>
+                    </div>
+                    <div class="trigger-bars">
+                      <div class="trig-row">
+                        <span>LT</span>
+                        <div class="trig-track"><div id="viz-lt" class="trig-fill"></div></div>
+                      </div>
+                      <div class="trig-row">
+                        <span>RT</span>
+                        <div class="trig-track"><div id="viz-rt" class="trig-fill"></div></div>
+                      </div>
+                      <div id="viz-buttons" class="viz-buttons">Press buttons to test</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="paper-board ref-board">
+                <div class="paper-head">
+                  <div>
+                    <div class="paper-stamp-label">Pilot Quick Card</div>
+                    <h2 class="paper-title">Cockpit Controls</h2>
+                  </div>
+                  <span class="ink-stamp blue">PC + Pad</span>
+                </div>
+                <table class="bindings-table">
+                  <thead>
+                    <tr>
+                      <th>Control</th>
+                      <th>Controller</th>
+                      <th>Keyboard</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bindings-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <footer class="binder-footer">
+          <div id="footer-hints" class="console-legend"></div>
+          <div id="footer-plane-pill" class="footer-plane-pill">Active Plane: Sunbird 172</div>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Crash / Final Chapter Completion Modal -->
+    <div id="result-modal" class="result-modal hidden">
+      <div class="result-paper">
+        <div id="result-kicker" class="result-kicker">Contract Complete</div>
+        <h2 id="result-title" class="result-title">Sunward Air Charter Certified</h2>
+        <p id="result-summary" class="result-summary">Smooth touchdown.</p>
+
+        <div id="result-stats" class="result-stats"></div>
+
+        <div class="result-actions">
+          <button id="btn-result-next" class="tactile-btn primary result-btn" type="button">
+            <span>Next Contract</span>
+            <kbd class="focus-action-pill">A</kbd>
+          </button>
+          <button id="btn-result-retry" class="tactile-btn result-btn" type="button">
+            <span>Fly Again</span>
+            <kbd class="focus-action-pill">A</kbd>
+          </button>
+          <button id="btn-result-menu" class="tactile-btn result-btn" type="button">
+            <span>Dispatch &amp; Hangar</span>
+            <kbd class="focus-action-pill">A</kbd>
+          </button>
+        </div>
+        <div id="result-nav-hint" class="result-nav-hint">← / → Select · A Confirm · B Menu</div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
